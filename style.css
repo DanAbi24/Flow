@@ -95,3 +95,8 @@ form input,textarea,select{font-weight:400;width:100%}.toolbar select{width:auto
 .board{grid-template-columns:repeat(4,min(81vw,318px));scroll-snap-type:x proximity}.column{scroll-snap-align:start}
 .sheet{padding:15px}.sheet h2{font-size:18px}.log{flex-wrap:wrap}.fields{gap:9px}dialog{padding:20px}
 }
+.board{--column:minmax(224px,1fr)}
+.column>.line b{overflow-wrap:anywhere}
+.rename svg{width:14px;color:#716f86}
+.newstage{border:1px solid #d7cef7;background:#f2eeff;color:#5b3ac4;border-radius:9px;padding:9px 12px;font-size:14px;font-weight:600}
+@media(max-width:660px){.board{--column:min(81vw,318px)}.toolbar h2{width:auto}.toolbar .search{flex-basis:52%}}

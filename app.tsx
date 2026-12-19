@@ -1,10 +1,10 @@
 import React,{useState,useRef,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Columns3,CalendarDays,ChartNoAxesCombined,Activity,Plus,Search,X,Menu,Check,ChevronLeft,ChevronRight,Calendar,Flag,Trash2,Folder} from 'lucide-react'
+import {Pencil,Layers,Columns3,CalendarDays,ChartNoAxesCombined,Activity,Plus,Search,X,Menu,Check,ChevronLeft,ChevronRight,Calendar,Flag,Trash2,Folder} from 'lucide-react'
 
 type Task={id:string,project:string,title:string,notes:string,owner:string,status:number,priority:string,date:string,tag:string,cover?:string}
-type Workspace={projects:string[],tasks:Task[],events:{text:string,project:string,time:number}[]}
-const stages=['To do','In progress','In review','Done']
+type Workspace={boards?:Record<string,string[]>,projects:string[],tasks:Task[],events:{text:string,project:string,time:number}[]}
+const defaults=['To do','In progress','In review','Done']
 const priorities=['Low','Medium','High']
 const tabs=['Board','Calendar','Progress','Activity']
 const icons=[Columns3,CalendarDays,ChartNoAxesCombined,Activity]
@@ -57,10 +57,13 @@ function App(){
  const [error,setError]=useState('')
  const [over,setOver]=useState(-1)
  const [deleting,setDeleting]=useState(false)
+ const stages=Object.hasOwn(db.boards||{},project)?db.boards![project]:defaults
+ const completed=stages.length-1
+ const [stageIndex,setStageIndex]=useState<number|null>(null)
  const tasks=db.tasks.filter(t=>t.project===project)
  const visible=tasks.filter(t=>(!filter||t.priority===filter)&&[t.title,t.notes,t.owner,t.tag].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
  const owners=[...new Set(tasks.map(t=>t.owner))]
- const done=tasks.filter(t=>t.status===3).length
+ const done=tasks.filter(t=>t.status===completed).length
  const percent=tasks.length?Math.round(done/tasks.length*100):0
  function save(next:Workspace,text:string,where=project){
   const updated={...next,events:[{text,project:where,time:Date.now()},...next.events].slice(0,500)}
@@ -89,20 +92,36 @@ function App(){
   save({...db,tasks:next},action+clean.title)
   edit(null)
  }
+ function saveStage(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const input=e.currentTarget.elements.namedItem('stage') as HTMLInputElement
+  const name=input.value.trim()
+  if(!name||stages.some((s,i)=>i!==stageIndex&&s.toLowerCase()===name.toLowerCase())){
+   input.setCustomValidity('Choose a unique stage name.');input.reportValidity();return
+  }
+  const next=[...stages]
+  const adding=stageIndex===-1
+  if(adding)next.splice(completed,0,name)
+  else next[stageIndex!]=name
+  const updated=db.tasks.map(t=>adding&&t.project===project&&t.status===completed?{...t,status:completed+1}:t)
+  save({...db,tasks:updated,boards:{...db.boards,[project]:next}},adding?'Added stage · '+name:'Renamed '+stages[stageIndex!]+' to '+name)
+  setStageIndex(null)
+  if(adding)requestAnimationFrame(()=>document.querySelector('.board')?.scrollTo({left:999999,behavior:'smooth'}))
+ }
  function board(){
-  return <div className="board">{stages.map((name,i)=>{
+  return <div className="board" style={{gridTemplateColumns:"repeat("+stages.length+",var(--column))"}}>{stages.map((name,i)=>{
    const group=visible.filter(t=>t.status===i)
    return <section key={name} className={'column '+(over===i?'over':'')} onDragOver={e=>{e.preventDefault();setOver(i)}} onDrop={e=>{
     e.preventDefault();setOver(-1)
     const t=tasks.find(x=>x.id===e.dataTransfer.getData('text/plain'))
     if(t&&t.status!==i)commit({...t,status:i})
    }}>
-   <div className="line"><i className={'dot status'+i}/><b>{name}</b><span className="count">{group.length}</span><button aria-label={'Add task to '+name} onClick={()=>newTask(i)}><Plus/></button></div>
+   <div className="line"><i className={'dot status'+(i===completed?3:i%3)}/><b>{name}</b><span className="count">{group.length}</span><button className="rename" aria-label={'Edit stage '+name} title="Edit stage" onClick={()=>setStageIndex(i)}><Pencil/></button><button aria-label={'Add task to '+name} onClick={()=>newTask(i)}><Plus/></button></div>
    {group.map(t=><button key={t.id} className="task" draggable onDragStart={e=>e.dataTransfer.setData('text/plain',t.id)} onDragEnd={()=>setOver(-1)} onClick={()=>openTask(t)}>
     {t.cover&&<div className={'cover '+t.cover}/>}
     <div className="line"><small className={t.tag}>{t.tag}</small><span className={'priority '+t.priority}><Flag size={13}/>{t.priority}</span></div>
     <strong>{t.title}</strong><p>{t.notes}</p>
-    <div className="meta"><Calendar size={14}/><span className={t.status!==3&&t.date<fmt(today)?'late':''}>{new Date(t.date+'T12:00').toLocaleDateString('en-GB',{month:'short',day:'numeric'})}</span>{t.status===3&&<Check size={16}/>}<Avatar name={t.owner}/></div>
+    <div className="meta"><Calendar size={14}/><span className={t.status!==completed&&t.date<fmt(today)?'late':''}>{new Date(t.date+'T12:00').toLocaleDateString('en-GB',{month:'short',day:'numeric'})}</span>{t.status===completed&&<Check size={16}/>}<Avatar name={t.owner}/></div>
    </button>)}
    <button className="add" onClick={()=>newTask(i)}><Plus size={16}/> Add task</button></section>
   })}</div>
@@ -121,7 +140,7 @@ function App(){
  function stats(){
   return <div className="stats"><section className="sheet"><h2>Project completion</h2><div className="ring" style={{background:'conic-gradient(#7152eb '+percent+'%,#eeeafa 0)'}}><b>{percent}%</b></div><p>{done} of {tasks.length} tasks completed</p></section>
   <section className="sheet"><h2>Tasks by stage</h2>{stages.map((name,i)=><div className="meter" key={name}>{name} · {tasks.filter(t=>t.status===i).length}<progress value={tasks.filter(t=>t.status===i).length} max={tasks.length||1}/></div>)}</section>
-  <section className="sheet"><h2>Open tasks by owner</h2>{owners.map(name=><div className="person" key={name}><Avatar name={name}/>{name}<b>{tasks.filter(t=>t.owner===name&&t.status!==3).length}</b></div>)}</section></div>
+  <section className="sheet"><h2>Open tasks by owner</h2>{owners.map(name=><div className="person" key={name}><Avatar name={name}/>{name}<b>{tasks.filter(t=>t.owner===name&&t.status!==completed).length}</b></div>)}</section></div>
  }
  const history=db.events.filter(e=>e.project===project)
  return <div className={'workspace '+(menu?'menu':'')}>
@@ -135,9 +154,13 @@ function App(){
  <div className="content">{error&&<p role="alert">{error}</p>}
  <div className="heading"><div><h1>{project}</h1><div className="summary"><div>{owners.slice(0,5).map(n=><Avatar name={n} key={n}/>)}</div>{done} of {tasks.length} complete <progress value={percent} max={100}/></div></div>
  <button className="primary" onClick={()=>newTask()}><Plus/> New task</button></div>
- <div className="toolbar"><h2>{tabs[tab]}</h2>{tab<2&&<><div className="search"><Search/><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search tasks" aria-label="Search tasks"/></div><select aria-label="Filter by priority" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All priorities</option>{priorities.map(p=><option key={p}>{p}</option>)}</select></>}</div>
+ <div className="toolbar"><h2>{tabs[tab]}</h2>{tab===0&&<button className="newstage" onClick={()=>setStageIndex(-1)}><Plus/>Add stage</button>}{tab<2&&<><div className="search"><Search/><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search tasks" aria-label="Search tasks"/></div><select aria-label="Filter by priority" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All priorities</option>{priorities.map(p=><option key={p}>{p}</option>)}</select></>}</div>
  {tab===0?board():tab===1?calendar():tab===2?stats():<section className="sheet">{!history.length&&<p>Task changes will appear here.</p>}{history.map((e,i)=><div className="log" key={i}><Activity/>{e.text}<time>{new Date(e.time).toLocaleString()}</time></div>)}</section>}
  </div></main>
+ {stageIndex!==null&&<Modal close={()=>setStageIndex(null)}><h2>{stageIndex===-1?'Add stage':'Edit stage'}</h2>
+ <form onSubmit={saveStage}><label>Stage name<input required name="stage" maxLength={32} defaultValue={stages[stageIndex]||''} onInput={e=>e.currentTarget.setCustomValidity('')}/></label>
+ <p>{stageIndex===-1?'The new stage appears before '+stages[completed]+'.':stageIndex===completed?'Tasks in this stage count as completed.':'Tasks stay in this stage when you rename it.'}</p>
+ <button className="primary">Save stage</button></form></Modal>}
  {creating&&<Modal close={()=>setCreating(false)}><h2>New project</h2><form onSubmit={e=>{
   e.preventDefault();const input=e.currentTarget.elements.namedItem('name') as HTMLInputElement
   const name=input.value.trim()

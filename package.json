@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "esbuild": "^0.25.10",
+    "lucide-react": "^0.468.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "scripts": {
+    "build": "esbuild app.tsx --bundle --minify --legal-comments=inline --outfile=app.js"
+  }
+}
